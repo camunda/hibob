@@ -55,4 +55,34 @@ RSpec.describe Bob::API do
       expect(RestClient).to have_received(:post).with(url, '{"a":1}', json_headers).once
     end
   end
+
+  describe '.create_csv' do
+    around do |example|
+      FileUtils.mkdir_p('tmp')
+      example.run
+    ensure
+      Dir.glob('tmp/*.csv').each { |path| File.delete(path) }
+    end
+
+    it 'keeps a quoted cell that spans lines as one row' do
+      body = +"\ufeffEmployee ID,Justification\r\n1,\"first line\r\nsecond line\"\r\n2,plain\r\n"
+
+      rows = CSV.read(described_class.create_csv(body), headers: true)
+
+      expect(rows.map(&:to_h)).to eq([{ 'Employee ID' => '1', 'Justification' => "first line\nsecond line" },
+                                      { 'Employee ID' => '2', 'Justification' => 'plain' }])
+    end
+
+    it 'writes a one-line-per-row body exactly as before: BOM and CR dropped, quoting kept, trailing blank lines skipped' do
+      body = +"\ufeffEmployee ID,Name\r\n1,\"Doe, Jane\"\r\n2,Roe\r\n\r\n"
+
+      expect(File.read(described_class.create_csv(body))).to eq("Employee ID,Name\n1,\"Doe, Jane\"\n2,Roe\n")
+    end
+
+    it 'skips a blank line between rows instead of writing an empty row' do
+      body = +"Employee ID,Name\r\n1,Doe\r\n\r\n2,Roe\r\n"
+
+      expect(File.read(described_class.create_csv(body))).to eq("Employee ID,Name\n1,Doe\n2,Roe\n")
+    end
+  end
 end

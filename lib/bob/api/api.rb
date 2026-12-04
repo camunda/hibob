@@ -86,13 +86,10 @@ module Bob
     def self.create_csv(content)
       file_name = SecureRandom.alphanumeric(15)
 
-      content.gsub!("\r", '').gsub!('﻿', '')
-      splitted = content.split("\n")
+      # Parsed as one document, not line by line: a quoted cell may span lines (Bob text-area fields).
+      rows = CSV.parse(content.delete("\r").delete("\ufeff"), skip_blanks: true)
       CSV.open("tmp/#{file_name}.csv", 'wb') do |csv|
-        csv << splitted.shift.split(',')
-        splitted.each do |row|
-          csv << CSV.parse_line(row)
-        end
+        rows.each { |row| csv << row }
       end
 
       "tmp/#{file_name}.csv"
